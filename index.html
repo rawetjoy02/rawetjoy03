@@ -480,7 +480,7 @@
                 <button class="btn-icon-bg" onclick="toggleBgSettings()" title="Pengaturan Gambar Background">🖼️</button>
                 <button class="btn-icon-bg" onclick="toggleAccountSettings()" title="Ganti Username & Password">👤</button>
                 <button class="btn-icon-bg" onclick="toggleAppUrlSettings()" title="Pengaturan URL Download Aplikasi">📥</button>
-                <button class="btn-icon-bg" onclick="fetchDataFromSheet(true)" title="Sinkronkan/Tarik Data dari Sheet">🔄</button>
+                <button class="btn-icon-bg" onclick="fetchDataFromSheet()" title="Sinkronkan/Tarik Data dari Sheet">🔄</button>
             </div>
         </div>
 
@@ -660,27 +660,14 @@
 </div>
 
 <script>
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx7SR7KXog5vHG1qotcuCeN1z_ANRNnhnvwcSwBkWb6pTo6lntHHFaUldKP7-N8XcEkOw/exec";
-    const META_ID = 999999999;
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaRKJwR3LYHcGyMLt2G2i1LdhX-YUm3isSf0otu7hImYaoeKOhTbIggT0izIb7jeZzDg/exec";
 
-    window.safeGetStorage = function(key, fallback) {
-        try {
-            var val = localStorage.getItem(key);
-            return val !== null ? JSON.parse(val) : fallback;
-        } catch (e) {
-            return fallback;
-        }
-    };
+    window.safeGetStorage = function(key, fallback) { try { var val = localStorage.getItem(key); return val ? JSON.parse(val) : fallback; } catch (e) { return fallback; } };
+    window.safeSetStorage = function(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} };
 
-    window.safeSetStorage = function(key, value) {
-        try {
-            localStorage.setItem(key, JSON.stringify(value));
-        } catch (e) {}
-    };
-
-    window.ADMIN_USERNAME = window.safeGetStorage('kembang_user', "Rawetjoy");
-    window.ADMIN_PASSWORD = window.safeGetStorage('kembang_pass', "kembang");
-
+    window.ADMIN_USERNAME = window.safeGetStorage('kembang_user', "Rawetjoy"); 
+    window.ADMIN_PASSWORD = window.safeGetStorage('kembang_pass', "kembang"); 
+    
     window.isAdminLoggedIn = false;
     window.tableUnlocked = { dangdut: false, makam: false };
 
@@ -707,41 +694,7 @@
         lastUpdate: "-"
     };
 
-    window.store = window.safeGetStorage('kembang_store', JSON.parse(JSON.stringify(window.initialStore)));
-
-    function sanitizeStoreData(rawData) {
-        const dangdutList = Array.isArray(rawData?.dangdut) ? rawData.dangdut : [];
-        const makamList = Array.isArray(rawData?.makam) ? rawData.makam : [];
-
-        let metaDate = rawData?.lastUpdate || "-";
-        const allItems = [...dangdutList, ...makamList];
-        const metaItem = allItems.find(i => Number(i.id) === META_ID || i.type === "Metadata");
-        if (metaItem && metaItem.date) {
-            metaDate = metaItem.date;
-        }
-
-        return {
-            dangdut: dangdutList
-                .filter(i => Number(i.id) !== META_ID && i.type !== "Metadata")
-                .map(i => ({
-                    id: Number(i.id),
-                    date: i.date || "",
-                    desc: i.desc || "",
-                    type: i.type || "Pemasukan",
-                    amount: parseInt(i.amount, 10) || 0
-                })),
-            makam: makamList
-                .filter(i => Number(i.id) !== META_ID && i.type !== "Metadata")
-                .map(i => ({
-                    id: Number(i.id),
-                    date: i.date || "",
-                    desc: i.desc || "",
-                    type: i.type || "Pemasukan",
-                    amount: parseInt(i.amount, 10) || 0
-                })),
-            lastUpdate: metaDate
-        };
-    }
+    window.store = window.safeGetStorage('kembang_store', window.initialStore);
 
     function openDatePicker() {
         var datePicker = document.getElementById('native-date-picker');
@@ -749,7 +702,7 @@
             var currentVal = document.getElementById('input-date').value;
             var isoVal = convertToISODate(currentVal);
             if (isoVal) datePicker.value = isoVal;
-
+            
             if (datePicker.showPicker) {
                 datePicker.showPicker();
             } else {
@@ -764,57 +717,76 @@
         }
     }
 
-    function formatIndoDate(dateString) {
+    function updateFooterDate(dateString) {
+        var footerDateEl = document.getElementById('footer-date-text');
+        if (!footerDateEl) return;
+
+        let formattedDate = "";
         if (dateString) {
             let d = new Date(dateString);
             if (!isNaN(d.getTime())) {
-                return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+                let options = { day: 'numeric', month: 'long', year: 'numeric' };
+                formattedDate = d.toLocaleDateString('id-ID', options);
+            } else {
+                formattedDate = dateString;
             }
-            return String(dateString);
+        } else {
+            let options = { day: 'numeric', month: 'long', year: 'numeric' };
+            formattedDate = new Date().toLocaleDateString('id-ID', options);
         }
-        return new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-    }
 
-    async function updateFooterDate(dateString) {
-        var footerDateEl = document.getElementById('footer-date-text');
-        const formattedDate = formatIndoDate(dateString);
-
-        if (footerDateEl) {
-            footerDateEl.innerText = formattedDate;
-        }
+        footerDateEl.innerText = formattedDate;
         window.store.lastUpdate = formattedDate;
-        window.safeSetStorage('kembang_store', window.store);
 
         if (window.isAdminLoggedIn) {
             var metaPayload = {
-                id: META_ID,
+                id: 999999999,
                 category: 'makam',
                 date: formattedDate,
                 desc: "SYSTEM_LAST_UPDATE",
                 type: "Metadata",
                 amount: 0
             };
-            await syncToGoogleSheet('edit', metaPayload);
+            
+            if (!window.store.makam) window.store.makam = [];
+            window.store.makam = window.store.makam.filter(i => i.id !== 999999999 && i.type !== "Metadata");
+            window.store.makam.push(metaPayload);
+            
+            syncToGoogleSheet('add', metaPayload);
         }
+
+        window.safeSetStorage('kembang_store', window.store);
     }
 
     document.addEventListener("DOMContentLoaded", function() {
         let savedDate = window.store.lastUpdate;
-        document.getElementById('footer-date-text').innerText = (savedDate && savedDate !== "-") ? savedDate : "-";
+        if (savedDate && savedDate !== "-") {
+            document.getElementById('footer-date-text').innerText = savedDate;
+        } else {
+            document.getElementById('footer-date-text').innerText = "-";
+        }
 
+        // Format Otomatis Rupiah
         const inputAmount = document.getElementById('input-amount');
         if (inputAmount) {
             inputAmount.type = "text";
-            inputAmount.addEventListener('input', function () {
+            inputAmount.addEventListener('input', function (e) {
                 let value = this.value.replace(/[^0-9]/g, '');
-                this.value = value.length > 0 ? parseInt(value, 10).toLocaleString('id-ID') : '';
+                let formatted = '';
+                if (value.length > 0) {
+                    formatted = parseInt(value, 10).toLocaleString('id-ID');
+                }
+                this.value = formatted;
             });
         }
 
+        // Format Otomatis Sekat Tanggal (DD/MM/YYYY)
         const inputDate = document.getElementById('input-date');
         if (inputDate) {
-            inputDate.addEventListener('input', function () {
-                let v = this.value.replace(/\D/g, '').substring(0, 8);
+            inputDate.addEventListener('input', function (e) {
+                let v = this.value.replace(/\D/g, ''); 
+                if (v.length > 8) v = v.substring(0, 8); 
+                
                 let formatted = '';
                 if (v.length > 0) {
                     formatted = v.substring(0, 2);
@@ -830,61 +802,60 @@
         }
     });
 
-    async function syncToGoogleSheet(actionType, payload) {
-        if (!APPS_SCRIPT_URL) return false;
-        try {
-            const response = await fetch(APPS_SCRIPT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: actionType, data: payload })
-            });
-            const result = await response.json();
-            return result && result.success !== false;
-        } catch (err) {
-            console.error("Sync Error:", err);
-            return false;
-        }
+    function syncToGoogleSheet(actionType, payload) {
+        if (!APPS_SCRIPT_URL) return;
+        fetch(APPS_SCRIPT_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: actionType, data: payload })
+        }).catch(err => console.error("Sync Error:", err));
     }
 
-    async function fetchDataFromSheet(showAlert = false) {
+    function fetchDataFromSheet() {
         if (!APPS_SCRIPT_URL) return Promise.resolve();
-        try {
-            const separator = APPS_SCRIPT_URL.includes('?') ? '&' : '?';
-            const res = await fetch(`${APPS_SCRIPT_URL}${separator}action=get&_t=${Date.now()}`, {
-                cache: 'no-store'
-            });
-            const data = await res.json();
-
-            if (data && (Array.isArray(data.dangdut) || Array.isArray(data.makam))) {
-                const cleaned = sanitizeStoreData(data);
-
-                if (cleaned.dangdut.length === 0 && cleaned.makam.length === 0) {
-                    const seedItems = [
-                        ...window.initialStore.dangdut.map(i => ({ ...i, category: 'dangdut' })),
-                        ...window.initialStore.makam.map(i => ({ ...i, category: 'makam' }))
-                    ];
-                    for (const item of seedItems) {
-                        await syncToGoogleSheet('add', item);
+        return fetch(APPS_SCRIPT_URL + "?action=get")
+            .then(res => res.json())
+            .then(data => {
+                if (data && (Array.isArray(data.dangdut) || Array.isArray(data.makam))) {
+                    
+                    let allData = [...(data.dangdut || []), ...(data.makam || [])];
+                    let metaRecords = allData.filter(i => i.id === 999999999 || i.type === "Metadata");
+                    let metaDate = "-";
+                    
+                    if (metaRecords.length > 0) {
+                        metaDate = metaRecords[metaRecords.length - 1].date;
+                    } else if (window.store.lastUpdate) {
+                        metaDate = window.store.lastUpdate; 
                     }
-                    window.store = JSON.parse(JSON.stringify(window.initialStore));
-                } else {
-                    window.store = cleaned;
-                }
 
-                window.safeSetStorage('kembang_store', window.store);
-                document.getElementById('footer-date-text').innerText = window.store.lastUpdate || "-";
-                renderAll();
-                if (showAlert) alert("✅ Data berhasil disinkronkan dari Google Sheet!");
-            }
-        } catch (err) {
-            console.error("Gagal mengambil data dari Sheet, menggunakan cache lokal:", err);
-            if (showAlert) alert("⚠️ Gagal terhubung ke Google Sheet. Menampilkan data lokal.");
-        }
+                    if (data.dangdut && data.dangdut.length > 0) {
+                        window.store = data;
+                    }
+                    window.store.lastUpdate = metaDate;
+                    
+                    if(window.store.dangdut) window.store.dangdut = window.store.dangdut.filter(i => i.id !== 999999999 && i.type !== "Metadata");
+                    if(window.store.makam) window.store.makam = window.store.makam.filter(i => i.id !== 999999999 && i.type !== "Metadata");
+
+                    window.safeSetStorage('kembang_store', window.store);
+                    
+                    if (window.store.lastUpdate && window.store.lastUpdate !== "-") {
+                        document.getElementById('footer-date-text').innerText = window.store.lastUpdate;
+                    }
+                    
+                    renderAll();
+                }
+            })
+            .catch(err => {
+                console.error("Gagal mengambil data, menggunakan data lokal:", err);
+            });
     }
 
     function isWebView() {
         const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('app') === 'true') return true;
+        if (urlParams.get('app') === 'true') {
+            return true;
+        }
 
         const ua = navigator.userAgent;
         const isInAppBrowser = /FB_IAB|FB4A|Instagram|Twitter|LinkedInApp/i.test(ua);
@@ -895,12 +866,12 @@
         return isInAppBrowser || isAndroidWV || isIosWV || isStandalone;
     }
 
-    window.addEventListener('load', async function() {
+    window.addEventListener('load', function() {
         loadBackground();
         loadDownloadFileUrl();
-        renderAll();
+        renderAll(); 
 
-        await fetchDataFromSheet(false);
+        fetchDataFromSheet();
 
         const downloadBtn = document.getElementById('download-app-btn');
         if (downloadBtn) {
@@ -908,6 +879,7 @@
                 downloadBtn.style.display = 'none';
             } else {
                 downloadBtn.style.display = 'flex';
+                
                 downloadBtn.addEventListener('click', function(e) {
                     let downloadUrl = window.safeGetStorage('kembang_download_url', window.defaultDownloadUrl);
                     if (downloadUrl && downloadUrl !== "#") {
@@ -922,19 +894,15 @@
         }
     });
 
-    document.addEventListener('visibilitychange', function() {
-        if (document.visibilityState === 'visible' && !window.isAdminLoggedIn) {
-            fetchDataFromSheet(false);
-        }
-    });
-
     function closeLoginModal() {
         document.getElementById('login-modal').classList.remove('active');
     }
 
     function updateFooterVisibility() {
         var footerEl = document.getElementById('footer-update-info');
-        if (footerEl) footerEl.style.display = 'block';
+        if (footerEl) {
+            footerEl.style.display = 'block';
+        }
     }
 
     function setYearFilter(category, year) {
@@ -974,57 +942,53 @@
         render(category);
     }
 
-    async function toggleAdminMode() {
-        if (!window.isAdminLoggedIn) {
-            document.getElementById('login-modal').classList.add('active');
-        } else {
+    function toggleAdminMode() { 
+        if (!window.isAdminLoggedIn) { 
+            document.getElementById('login-modal').classList.add('active'); 
+        } else { 
             var descVal = document.getElementById('input-desc').value.trim();
             var amountValStr = document.getElementById('input-amount').value.replace(/\./g, '');
-            var amountVal = parseInt(amountValStr, 10) || 0;
+            var amountVal = parseInt(amountValStr) || 0;
+            
+            if (descVal && amountVal) { saveTransaction(); }
 
-            if (descVal && amountVal) {
-                await saveTransaction();
-            }
-
-            await updateFooterDate();
-            await fetchDataFromSheet(false);
+            updateFooterDate();
 
             alert("💾 Data berhasil dikunci, disimpan & Tanggal Update diperbarui!");
-            window.isAdminLoggedIn = false;
+            window.isAdminLoggedIn = false; 
             window.tableUnlocked.dangdut = false;
             window.tableUnlocked.makam = false;
 
-            document.getElementById('admin-panel').style.display = 'none';
+            document.getElementById('admin-panel').style.display = 'none'; 
             document.getElementById('admin-lock-btn').innerText = '🔒';
             document.getElementById('admin-lock-btn').title = "Login";
 
             resetForm();
-            renderAll();
-        }
+            renderAll(); 
+        } 
     }
+    
+    function submitLogin() { 
+        if(document.getElementById('admin-user-input').value === window.ADMIN_USERNAME && document.getElementById('admin-pass-input').value === window.ADMIN_PASSWORD) { 
+            window.isAdminLoggedIn = true; 
+            
+            window.tableUnlocked.dangdut = false; 
+            window.tableUnlocked.makam = false; 
 
-    async function submitLogin() {
-        if (document.getElementById('admin-user-input').value === window.ADMIN_USERNAME &&
-            document.getElementById('admin-pass-input').value === window.ADMIN_PASSWORD) {
-            window.isAdminLoggedIn = true;
-            window.tableUnlocked.dangdut = false;
-            window.tableUnlocked.makam = false;
-
-            document.getElementById('admin-panel').style.display = 'block';
+            document.getElementById('admin-panel').style.display = 'block'; 
             showTransactionForm();
 
-            document.getElementById('login-modal').classList.remove('active');
+            document.getElementById('login-modal').classList.remove('active'); 
             document.getElementById('admin-lock-btn').innerText = '💾';
             document.getElementById('admin-lock-btn').title = "Simpan & Kunci";
-
+            
             document.getElementById('input-new-user').value = window.ADMIN_USERNAME;
             document.getElementById('input-new-pass').value = window.ADMIN_PASSWORD;
 
             setYearFilter('dangdut', '2027');
-            loadAppUrlSettingsUI();
 
-            await fetchDataFromSheet(false);
-            renderAll();
+            loadAppUrlSettingsUI();
+            renderAll(); 
         } else {
             alert("Username atau Password salah!");
         }
@@ -1043,7 +1007,7 @@
         if (bgPanel.style.display === 'block') {
             showTransactionForm();
         } else {
-            bgPanel.style.display = 'block';
+            document.getElementById('bg-settings-panel').style.display = 'block';
             document.getElementById('account-settings-panel').style.display = 'none';
             document.getElementById('app-url-settings-panel').style.display = 'none';
             document.getElementById('transaction-form-panel').style.display = 'none';
@@ -1056,7 +1020,7 @@
         if (accPanel.style.display === 'block') {
             showTransactionForm();
         } else {
-            accPanel.style.display = 'block';
+            document.getElementById('account-settings-panel').style.display = 'block';
             document.getElementById('bg-settings-panel').style.display = 'none';
             document.getElementById('app-url-settings-panel').style.display = 'none';
             document.getElementById('transaction-form-panel').style.display = 'none';
@@ -1069,7 +1033,7 @@
         if (appUrlPanel.style.display === 'block') {
             showTransactionForm();
         } else {
-            appUrlPanel.style.display = 'block';
+            document.getElementById('app-url-settings-panel').style.display = 'block';
             document.getElementById('bg-settings-panel').style.display = 'none';
             document.getElementById('account-settings-panel').style.display = 'none';
             document.getElementById('transaction-form-panel').style.display = 'none';
@@ -1085,15 +1049,23 @@
     function saveDownloadFileUrl() {
         if (!window.isAdminLoggedIn) return;
         var urlVal = document.getElementById('input-download-file-url').value.trim();
-        window.safeSetStorage('kembang_download_url', urlVal || "#");
-        loadDownloadFileUrl();
-        alert(urlVal ? "✅ URL Download Aplikasi (.apk) berhasil disimpan & diperbarui!" : "URL dikosongkan.");
+        if (urlVal) {
+            window.safeSetStorage('kembang_download_url', urlVal);
+            loadDownloadFileUrl();
+            alert("✅ URL Download Aplikasi (.apk) berhasil disimpan & diperbarui!");
+        } else {
+            window.safeSetStorage('kembang_download_url', "#");
+            loadDownloadFileUrl();
+            alert("URL dikosongkan.");
+        }
     }
 
     function loadDownloadFileUrl() {
         var downloadUrl = window.safeGetStorage('kembang_download_url', window.defaultDownloadUrl);
         var downloadBtnLink = document.getElementById('download-app-btn');
-        if (downloadBtnLink) downloadBtnLink.setAttribute('href', downloadUrl);
+        if (downloadBtnLink) {
+            downloadBtnLink.setAttribute('href', downloadUrl);
+        }
     }
 
     function changeAccountCredentials() {
@@ -1117,7 +1089,7 @@
         var savedBg = window.safeGetStorage('kembang_bg', window.defaultBg);
         document.getElementById('bg-overlay').style.backgroundImage = `url('${savedBg}')`;
         document.getElementById('input-bg-url').value = savedBg;
-
+        
         var savedOpacity = window.safeGetStorage('kembang_bg_opacity', "0.15");
         document.getElementById('bg-overlay').style.opacity = savedOpacity;
         document.getElementById('bg-opacity-slider').value = savedOpacity;
@@ -1144,7 +1116,7 @@
         if (!window.isAdminLoggedIn) return;
         window.safeSetStorage('kembang_bg', window.defaultBg);
         window.safeSetStorage('kembang_bg_opacity', "0.15");
-
+        
         document.getElementById('bg-overlay').style.backgroundImage = `url('${window.defaultBg}')`;
         document.getElementById('bg-overlay').style.opacity = "0.15";
         document.getElementById('input-bg-url').value = window.defaultBg;
@@ -1152,15 +1124,14 @@
         document.getElementById('bg-opacity-label').innerText = "15%";
     }
 
-    function formatRupiah(number) {
-        return "Rp " + (parseInt(number, 10) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    }
+    function formatRupiah(number) { return "Rp " + number.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
 
+    // Konversi string tanggal ke ISO (YYYY-MM-DD)
     function convertToISODate(dateStr) {
         if (!dateStr || dateStr.trim() === "" || dateStr === "-") return "";
         dateStr = dateStr.trim();
         if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
-
+        
         if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateStr)) {
             var p = dateStr.split('/');
             return `${p[2]}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`;
@@ -1172,6 +1143,7 @@
         return dateStr;
     }
 
+    // Format tanggal untuk tampilan tabel
     function formatDateNumeric(dateStr) {
         if (!dateStr || dateStr.trim() === "" || dateStr === "-") return "-";
         var str = dateStr.trim();
@@ -1182,26 +1154,34 @@
         return str;
     }
 
-    async function saveTransaction() {
+    // FUNGSI SIMPAN & EDIT TRANSAKSI (TELAH DIPERBAIKI SINKRONISASINYA)
+    function saveTransaction() {
         var editId = document.getElementById('edit-id').value;
-        var targetOption = document.getElementById('input-year-target').value;
+        var targetOption = document.getElementById('input-year-target').value; 
+
         var cat = (targetOption === 'makam') ? 'makam' : 'dangdut';
 
         var dateInputEl = document.getElementById('input-date');
         var dateVal = "";
+
         if (dateInputEl && dateInputEl.value && dateInputEl.value.trim() !== "") {
             dateVal = convertToISODate(dateInputEl.value.trim());
         } else {
-            dateVal = (cat === 'makam') ? "" : "2027-01-01";
+            if (cat === 'makam') {
+                dateVal = ""; 
+            } else {
+                dateVal = "2027-01-01"; 
+            }
         }
 
-        var descVal = document.getElementById('input-desc').value.trim();
+        var descVal = document.getElementById('input-desc').value;
         var typeVal = document.getElementById('input-type').value;
+        
         var rawAmountStr = document.getElementById('input-amount').value.replace(/\./g, '');
-        var amountVal = parseInt(rawAmountStr, 10) || 0;
+        var amountVal = parseInt(rawAmountStr) || 0;
 
         var transactionPayload = {
-            id: editId ? Number(editId) : Date.now(),
+            id: editId ? parseInt(editId) : Date.now(),
             category: cat,
             date: dateVal,
             desc: descVal,
@@ -1210,52 +1190,71 @@
         };
 
         if (editId) {
-            var numericEditId = Number(editId);
-            window.store.dangdut = window.store.dangdut.filter(item => Number(item.id) !== numericEditId);
-            window.store.makam = window.store.makam.filter(item => Number(item.id) !== numericEditId);
+            var numericEditId = parseInt(editId);
+            
+            // 1. Hapus data lama dari kedua kategori
+            window.store.dangdut = window.store.dangdut.filter(item => item.id !== numericEditId);
+            window.store.makam = window.store.makam.filter(item => item.id !== numericEditId);
+
+            // 2. Masukkan data yang diperbarui ke kategori target
             window.store[cat].push(transactionPayload);
+
+            // 3. Simpan ke storage lokal
             window.safeSetStorage('kembang_store', window.store);
-            await syncToGoogleSheet('edit', transactionPayload);
+
+            // 4. Kirim sinyal 'edit' ke Google Sheets
+            syncToGoogleSheet('edit', transactionPayload);
         } else {
             window.store[cat].push(transactionPayload);
             window.safeSetStorage('kembang_store', window.store);
-            await syncToGoogleSheet('add', transactionPayload);
+            
+            // Kirim sinyal 'add' untuk data baru
+            syncToGoogleSheet('add', transactionPayload);
         }
     }
 
-    async function handleFormSubmit(e) {
+    function handleFormSubmit(e) {
         if (e) e.preventDefault();
-        var descVal = document.getElementById('input-desc').value.trim();
+        var descVal = document.getElementById('input-desc').value;
         var rawAmountStr = document.getElementById('input-amount').value.replace(/\./g, '');
-        var amountVal = parseInt(rawAmountStr, 10) || 0;
+        var amountVal = parseInt(rawAmountStr) || 0;
 
         if (!descVal || !amountVal) {
             alert("Harap isi Keterangan dan Jumlah Rupiah!");
             return;
         }
 
-        await saveTransaction();
+        saveTransaction();
         resetForm();
-        await fetchDataFromSheet(false);
         renderAll();
     }
 
     function editItem(category, id) {
         if (!window.isAdminLoggedIn) return;
-        var item = window.store[category].find(i => Number(i.id) === Number(id));
+        
+        var item = window.store[category].find(i => i.id === id);
         if (!item) return;
 
-        if (category === 'dangdut' && item.date && String(item.date).startsWith("2026")) {
+        if (category === 'dangdut' && item.date && item.date.startsWith("2026")) {
             alert("Data tahun 2026 bersifat PATEN dan tidak dapat diubah!");
             return;
         }
 
         showTransactionForm();
+
         document.getElementById('edit-id').value = item.id;
-        document.getElementById('input-year-target').value = (category === 'makam') ? 'makam' : '2027';
+        
+        var targetSelect = document.getElementById('input-year-target');
+        if (category === 'makam') {
+            targetSelect.value = 'makam';
+        } else {
+            targetSelect.value = '2027';
+        }
 
         var dateInputEl = document.getElementById('input-date');
-        if (dateInputEl) dateInputEl.value = formatDateNumeric(item.date);
+        if (dateInputEl) {
+            dateInputEl.value = formatDateNumeric(item.date);
+        }
 
         document.getElementById('input-type').value = item.type;
         document.getElementById('input-desc').value = item.desc;
@@ -1269,27 +1268,30 @@
     function resetForm() {
         document.getElementById('edit-id').value = "";
         var dateInputEl = document.getElementById('input-date');
-        if (dateInputEl) dateInputEl.value = "";
+        if (dateInputEl) {
+            dateInputEl.value = ""; 
+        }
         document.getElementById('input-desc').value = "";
         document.getElementById('input-amount').value = "";
+
         document.getElementById('btn-save').innerText = "➕ Simpan Data";
         document.getElementById('btn-cancel').style.display = "none";
     }
 
-    async function deleteItem(category, id) {
+    function deleteItem(category, id) {
         if (!window.isAdminLoggedIn) return;
-        var item = window.store[category].find(i => Number(i.id) === Number(id));
-        if (category === 'dangdut' && item && item.date && String(item.date).startsWith("2026")) {
+
+        var item = window.store[category].find(i => i.id === id);
+        if (category === 'dangdut' && item && item.date && item.date.startsWith("2026")) {
             alert("Data tahun 2026 bersifat PATEN dan tidak dapat dihapus!");
             return;
         }
 
         if (confirm("Apakah Anda yakin ingin menghapus data ini?")) {
-            window.store[category] = window.store[category].filter(item => Number(item.id) !== Number(id));
+            window.store[category] = window.store[category].filter(item => item.id !== id);
             window.safeSetStorage('kembang_store', window.store);
             renderAll();
-            await syncToGoogleSheet('delete', { id: Number(id), category: category });
-            await fetchDataFromSheet(false);
+            syncToGoogleSheet('delete', { id: id, category: category });
         }
     }
 
@@ -1313,15 +1315,15 @@
         updateFooterVisibility();
     }
 
-    function renderAll() {
-        render('dangdut');
-        render('makam');
+    function renderAll() { 
+        render('dangdut'); 
+        render('makam'); 
         updateFooterVisibility();
     }
 
     function render(key) {
         var rawList = window.store[key] || [];
-        var list = rawList.filter(item => Number(item.id) !== META_ID && item.type !== "Metadata");
+        var list = rawList.filter(item => item.id !== 999999999 && item.type !== "Metadata");
 
         var tbody = document.getElementById(key + '-tbody');
         tbody.innerHTML = "";
@@ -1362,15 +1364,17 @@
         var yearFilteredList = list;
         if (key === 'dangdut' && selectedYear) {
             yearFilteredList = list.filter(item => {
-                if (!item.date || item.date === "") return selectedYear === '2026';
-                return String(item.date).startsWith(selectedYear);
+                if (!item.date || item.date === "") {
+                    return selectedYear === '2026';
+                }
+                return item.date.startsWith(selectedYear);
             });
         }
 
         var totalIn = 0, totalOut = 0;
         yearFilteredList.forEach((item) => {
-            if (item.type === "Pemasukan") totalIn += (parseInt(item.amount, 10) || 0);
-            else totalOut += (parseInt(item.amount, 10) || 0);
+            if (item.type === "Pemasukan") totalIn += (parseInt(item.amount) || 0);
+            else totalOut += (parseInt(item.amount) || 0);
         });
 
         var finalFilteredList = yearFilteredList.filter(item => {
@@ -1387,7 +1391,7 @@
                 var tdActionHtml = "";
 
                 if (window.isAdminLoggedIn) {
-                    if (key === 'dangdut' && item.date && String(item.date).startsWith("2026")) {
+                    if (key === 'dangdut' && item.date && item.date.startsWith("2026")) {
                         tdActionHtml = `<td class="col-aksi"><span style="color:#a0aec0; font-size:11px;">🔒 PATEN</span></td>`;
                     } else if (window.tableUnlocked[key]) {
                         tdActionHtml = `<td class="col-aksi">
